@@ -1,0 +1,21 @@
+id: manual-001
+fuente: manual
+nombre: "Freidora de aire 4L Philco"
+marca: "Philco"
+precio: 89999
+moneda: ARS
+precio_original: 109999
+estado: nuevo
+idioma: es-AR
+activo: true
+imagenes:
+  - "https://example.com/freidora-1.jpg"
+  - "https://example.com/freidora-2.jpg"
+link_afiliado: "https://mercadolibre.com/sec/xxxxx"
+categoria: "Hogar y cocina"
+caracteristicas_clave:
+  - "Capacidad 4 litros, ideal para 2-3 personas"
+  - "Sin aceite, hasta 80% menos grasa"
+  - "Panel digital con 8 programas preestablecidos"
+valoracion: 4.6
+notas_creativas: "Pensado para gente que empieza a cocinar sola, no para cocineros expertos"
