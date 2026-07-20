@@ -22,7 +22,7 @@ from pydantic import ValidationError
 from models.producto import Producto
 from models.idea_contenido import IdeaContenido, Enfoque, TipoHook
 from providers.llm_provider import LLMProvider
-from providers.anthropic_provider import AnthropicProvider
+from providers.gemini_provider import GeminiProvider
 
 logger = logging.getLogger(__name__)
 
@@ -96,11 +96,11 @@ def generar_idea_contenido(producto: Producto, provider: LLMProvider | None = No
     sin validar.
 
     El agente no conoce qué proveedor de LLM se usa en concreto — solo
-    conoce la interfaz LLMProvider. Si no se pasa uno, usa AnthropicProvider
-    por defecto, pero cambiar de proveedor (ej. a GeminiProvider el dia de
-    mañana) no requiere tocar esta funcion."""
+    conoce la interfaz LLMProvider. Si no se pasa uno, usa GeminiProvider
+    por defecto. El agente no depende de una implementación concreta y puede
+    cambiarse pasando otro proveedor compatible con LLMProvider."""
 
-    provider = provider or AnthropicProvider()
+    provider = provider or GeminiProvider()
 
     logger.info("Director Creativo: analizando producto '%s' (id=%s)", producto.nombre, producto.id)
 
