@@ -1,4 +1,9 @@
 from .llm_provider import LLMProvider
-from .anthropic_provider import AnthropicProvider
+from .gemini_provider import GeminiProvider
+from .provider_factory import ProviderFactory
 
-__all__ = ["LLMProvider", "AnthropicProvider"]
+__all__ = [
+    "LLMProvider",
+    "GeminiProvider",
+    "ProviderFactory",
+]

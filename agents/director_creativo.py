@@ -12,6 +12,9 @@ Filosofía (deliberada, para el MVP):
 - La salida SIEMPRE se valida con Pydantic antes de devolverse. Si no valida,
   fallamos rápido con un error claro en vez de dejar pasar texto libre al
   resto del pipeline.
+- El agente no conoce QUÉ proveedor de LLM se usa. Ni siquiera conoce que
+  existen Gemini o Anthropic: solo conoce la interfaz LLMProvider, y delega
+  en ProviderFactory la decisión de qué implementación concreta construir.
 """
 
 import json
@@ -22,7 +25,7 @@ from pydantic import ValidationError
 from models.producto import Producto
 from models.idea_contenido import IdeaContenido, Enfoque, TipoHook
 from providers.llm_provider import LLMProvider
-from providers.gemini_provider import GeminiProvider
+from providers.provider_factory import ProviderFactory
 
 logger = logging.getLogger(__name__)
 
@@ -48,6 +51,26 @@ Razoná como lo haría un editor humano experimentado:
    si dos enfoques quedan parejos, la confianza tiene que ser más baja.
 5. No fuerces un enfoque optimista si las señales del producto son débiles;
    "error_comun" es un buen comodín cuando no hay señales fuertes en otra dirección.
+
+IMPORTANTE:
+El campo "confianza" debe ser SIEMPRE un número decimal entre 0.0 y 1.0.
+
+Ejemplos válidos:
+0.55
+0.70
+0.85
+0.95
+1.0
+
+Ejemplos inválidos:
+5
+7
+9
+70
+95
+100
+
+Nunca uses porcentajes ni números enteros del 1 al 10.
 
 Respondé ÚNICAMENTE con un objeto JSON válido, sin texto adicional, sin \
 markdown, con exactamente estas claves:
@@ -96,11 +119,13 @@ def generar_idea_contenido(producto: Producto, provider: LLMProvider | None = No
     sin validar.
 
     El agente no conoce qué proveedor de LLM se usa en concreto — solo
-    conoce la interfaz LLMProvider. Si no se pasa uno, usa GeminiProvider
-    por defecto. El agente no depende de una implementación concreta y puede
-    cambiarse pasando otro proveedor compatible con LLMProvider."""
+    conoce la interfaz LLMProvider. Si no se pasa uno explícitamente, se
+    construye a través de ProviderFactory, que decide la implementación
+    concreta según la variable de entorno LLM_PROVIDER. Cambiar de proveedor
+    (Gemini, Anthropic, o uno nuevo el día de mañana) nunca requiere tocar
+    esta función."""
 
-    provider = provider or GeminiProvider()
+    provider = provider or ProviderFactory.create()
 
     logger.info("Director Creativo: analizando producto '%s' (id=%s)", producto.nombre, producto.id)
 
@@ -118,6 +143,23 @@ def generar_idea_contenido(producto: Producto, provider: LLMProvider | None = No
     # Aseguramos que el producto_id sea el correcto, sin depender de que el
     # modelo lo copie bien.
     datos_crudos["producto_id"] = producto.id
+
+    # Normalización defensiva de la confianza.
+    # Algunos modelos devuelven 9 en vez de 0.9 o 95 en vez de 0.95.
+    if "confianza" in datos_crudos:
+        try:
+            confianza = float(datos_crudos["confianza"])
+
+            if confianza > 1:
+                if confianza <= 10:
+                    confianza /= 10
+                elif confianza <= 100:
+                    confianza /= 100
+
+            datos_crudos["confianza"] = confianza
+
+        except (TypeError, ValueError):
+            pass
 
     try:
         idea = IdeaContenido.model_validate(datos_crudos)
