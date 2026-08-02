@@ -15,6 +15,10 @@ from agents.guionista import (
     GuionistaError,
     generar_guion,
 )
+from agents.storyboard import (
+    StoryboardError,
+    generar_storyboard,
+)
 from models.producto import Producto
 from utils import guardar_json
 from utils.metadata import guardar_metadata
@@ -85,6 +89,20 @@ def mostrar_guion(guion) -> None:
     print("=" * 60 + "\n")
 
 
+def mostrar_storyboard(storyboard) -> None:
+    """Resumen corto del storyboard: solo el tipo de plano por escena, sin
+    imprimir los prompt_imagen completos (para no ensuciar la consola)."""
+    print("\n" + "=" * 60)
+    print("STORYBOARD")
+    print("=" * 60)
+    print(f"Escenas: {len(storyboard.escenas)}\n")
+
+    for escena in storyboard.escenas:
+        print(f"Plano {escena.numero}: {escena.tipo_plano.value.replace('_', ' ')}")
+
+    print("=" * 60 + "\n")
+
+
 def main() -> int:
     load_dotenv()
 
@@ -116,8 +134,19 @@ def main() -> int:
         logger.error("El Guionista falló: %s", exc)
         return 1
 
+    try:
+        storyboard = generar_storyboard(
+            producto=producto,
+            idea=idea,
+            guion=guion,
+        )
+    except StoryboardError as exc:
+        logger.error("El Storyboard falló: %s", exc)
+        return 1
+
     mostrar_idea_contenido(idea)
     mostrar_guion(guion)
+    mostrar_storyboard(storyboard)
 
     guardar_json(
         producto.id,
@@ -131,10 +160,16 @@ def main() -> int:
         guion,
     )
 
+    guardar_json(
+        producto.id,
+        "storyboard.json",
+        storyboard,
+    )
+
     guardar_metadata(
         producto.id,
         os.getenv("GEMINI_MODEL"),
-        "2.5",
+        "3.0",
     )
 
     return 0
