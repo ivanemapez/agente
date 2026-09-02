@@ -1,21 +1,91 @@
-id: manual-001
-fuente: manual
-nombre: "Freidora de aire 4L Philco"
-marca: "Philco"
-precio: 89999
-moneda: ARS
-precio_original: 109999
-estado: nuevo
-idioma: es-AR
-activo: true
-imagenes:
-  - "https://example.com/freidora-1.jpg"
-  - "https://example.com/freidora-2.jpg"
-link_afiliado: "https://mercadolibre.com/sec/xxxxx"
-categoria: "Hogar y cocina"
+id: xiaomi-redmi-buds-6-play-001
+
+nombre: "Xiaomi Redmi Buds 6 Play"
+
+fuente: "Mercado Libre"
+
+precio: 23637
+precio_original: null
+moneda: "ARS"
+
+estado: "nuevo"
+idioma: "es-AR"
+
+categoria: "Tecnología y audio"
+
+marca: "Xiaomi"
+modelo: "Redmi Buds 6 Play"
+
+link_afiliado: "https://meli.la/1Ksq7qq"
+
+link_producto: "https://www.mercadolibre.com.ar/xiaomi-redmi-buds-6-play/p/MLA47259580"
+
+imagenes: [
+     "https://http2.mlstatic.com/D_NQ_NP_2X_711839-MLA83161279255_032025-F.webp",
+     "https://http2.mlstatic.com/D_NQ_NP_2X_885646-MLA87466955491_072025-F.webp",
+     "https://http2.mlstatic.com/D_NQ_NP_2X_714087-MLA96151231035_102025-F.webp",
+     "https://http2.mlstatic.com/D_NQ_NP_2X_956630-MLA87140505214_072025-F.webp"
+]
+
 caracteristicas_clave:
-  - "Capacidad 4 litros, ideal para 2-3 personas"
-  - "Sin aceite, hasta 80% menos grasa"
-  - "Panel digital con 8 programas preestablecidos"
-valoracion: 4.6
-notas_creativas: "Pensado para gente que empieza a cocinar sola, no para cocineros expertos"
+  - "Auriculares inalámbricos True Wireless (TWS)"
+  - "Bluetooth 5.4"
+  - "Alcance inalámbrico de hasta 10 metros"
+  - "Hasta 7,5 horas de reproducción con una carga"
+  - "Hasta 36 horas de autonomía utilizando el estuche de carga"
+  - "Estuche de carga incluido"
+  - "Puerto USB-C"
+  - "2 micrófonos para llamadas"
+  - "Reducción de ruido mediante IA para llamadas"
+  - "Parlantes dinámicos de 10 mm"
+  - "5 modos de ecualización preestablecidos"
+  - "Auriculares de aproximadamente 3,6 gramos cada uno"
+  - "Resistencia al agua IPX4"
+  - "Modo manos libres"
+  - "Asistente de voz integrado"
+
+publico_objetivo:
+  - "Personas que buscan auriculares inalámbricos económicos"
+  - "Usuarios de celulares Android"
+  - "Personas que escuchan música o podcasts"
+  - "Personas que necesitan auriculares para llamadas"
+  - "Estudiantes"
+  - "Personas que buscan una alternativa económica a auriculares más caros"
+
+angulos_de_venta:
+  - "Auriculares inalámbricos económicos de Xiaomi"
+  - "gente que haga deporte o actividades al aire libre y necesite auriculares resistentes al agua"
+  - "¿Valen la pena por este precio?"
+  - "Una opción barata para escuchar música todos los días"
+  - "Bluetooth 5.4 y hasta 36 horas con el estuche"
+  - "Auriculares Xiaomi baratos que están entre los más vendidos"
+
+objetivo_video: "generar interés, clics y primeras conversiones mediante el enlace de afiliado"
+
+cta: "Si querés ver el precio actual, te dejo el enlace en la descripción."
+
+tono: "dinámico, directo, tecnológico y convincente"
+
+duracion_objetivo: "30-45 segundos"
+
+formato: "YouTube Shorts"
+
+enfoque: "solucion_a_problema"
+
+problema_principal: "Necesitar auriculares inalámbricos prácticos y económicos para uso diario"
+
+promesa: "Mostrar por qué los Redmi Buds 6 Play pueden ser una opción interesante para quienes buscan auriculares inalámbricos sin gastar demasiado"
+
+advertencias:
+  - "No afirmar que tienen cancelación activa de ruido (ANC)"
+  - "La reducción de ruido indicada corresponde principalmente a las llamadas mediante IA"
+  - "El precio puede cambiar en Mercado Libre"
+  - "La disponibilidad, promociones y cuotas pueden cambiar"
+  - "No mencionar la comisión del afiliado en el video"
+
+datos_mercadolibre:
+  mas_vendido: true
+  posicion_categoria: 1
+  vendidos_aproximados: 250000
+  calificacion: 4.8
+  cantidad_opiniones_aproximada: 210000

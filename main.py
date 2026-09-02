@@ -19,9 +19,22 @@ from agents.storyboard import (
     StoryboardError,
     generar_storyboard,
 )
+from agents.narrador import (
+    NarradorError,
+    generar_narracion,
+)
+from agents.generador_visual import (
+    GeneradorVisualError,
+    generar_visual,
+)
+from agents.generador_video import (
+    VideoGeneratorError,
+    generar_video,
+)
 from models.producto import Producto
-from utils import guardar_json
+from utils import guardar_json, guardar_audio, guardar_imagen
 from utils.metadata import guardar_metadata
+from utils.video_utils import carpeta_producto, carpeta_imagenes, carpeta_video
 
 logging.basicConfig(
     level=logging.INFO,
@@ -103,6 +116,52 @@ def mostrar_storyboard(storyboard) -> None:
     print("=" * 60 + "\n")
 
 
+def mostrar_narracion(narracion) -> None:
+    print("\n" + "=" * 60)
+    print("NARRACION")
+    print("=" * 60)
+    print(f"Voz: {narracion.voz} ({narracion.idioma})")
+    print(f"Duración total: {narracion.duracion_total_segundos}s\n")
+
+    for escena in narracion.escenas:
+        print(
+            f"Escena {escena.numero}: {escena.archivo_audio} "
+            f"({escena.duracion_real_segundos}s)"
+        )
+
+    print("=" * 60 + "\n")
+
+
+def mostrar_visual(visual) -> None:
+    """Resumen corto: archivo y tiempo de generación por escena, sin
+    imprimir los prompts completos (mismo criterio que mostrar_storyboard)."""
+    print("\n" + "=" * 60)
+    print("VISUAL")
+    print("=" * 60)
+    print(f"Imágenes: {len(visual.imagenes_por_escena)}\n")
+
+    for escena in visual.imagenes_por_escena:
+        print(
+            f"Escena {escena.numero}: {escena.archivo_imagen} "
+            f"({escena.tiempo_generacion}s, {escena.proveedor}/{escena.modelo})"
+        )
+
+    print("=" * 60 + "\n")
+
+
+def mostrar_video(video) -> None:
+    print("\n" + "=" * 60)
+    print("VIDEO")
+    print("=" * 60)
+    print(f"Archivo final: {video.archivo_video_final}")
+    print(f"Duración total: {video.duracion_total_segundos}s\n")
+
+    for escena in video.videos_por_escena:
+        print(f"Escena {escena.numero}: {escena.archivo_video} ({escena.duracion_segundos}s)")
+
+    print("=" * 60 + "\n")
+
+
 def main() -> int:
     load_dotenv()
 
@@ -144,10 +203,38 @@ def main() -> int:
         logger.error("El Storyboard falló: %s", exc)
         return 1
 
+    try:
+        narracion, audios_por_escena = generar_narracion(
+            producto=producto,
+            guion=guion,
+        )
+    except NarradorError as exc:
+        logger.error("El Narrador falló: %s", exc)
+        return 1
+
+    try:
+        visual, imagenes_por_escena = generar_visual(
+            storyboard=storyboard,
+            narracion=narracion,
+        )
+    except GeneradorVisualError as exc:
+        logger.error("El GeneradorVisual falló: %s", exc)
+        return 1
+
     mostrar_idea_contenido(idea)
     mostrar_guion(guion)
     mostrar_storyboard(storyboard)
+    mostrar_narracion(narracion)
+    mostrar_visual(visual)
 
+    # A partir de aca persistimos ANTES de seguir, no al final de todo: el
+    # Sprint 6.0 (GeneradorVideo) necesita las imagenes y los audios como
+    # archivos reales en disco -- FFmpeg no puede trabajar con bytes en
+    # memoria para el metodo de concatenacion sin recompresion que pide la
+    # spec. Esto significa que si GeneradorVideo falla mas abajo, estos
+    # artefactos (JSON, imagenes, audio) igual van a quedar guardados; la
+    # atomicidad que se mantiene intacta es la del PASO de video en si
+    # mismo (ver agents/generador_video.py): ningun .mp4 parcial.
     guardar_json(
         producto.id,
         "idea.json",
@@ -166,10 +253,56 @@ def main() -> int:
         storyboard,
     )
 
+    guardar_json(
+        producto.id,
+        "narracion.json",
+        narracion,
+    )
+
+    for nombre_archivo, audio_bytes in audios_por_escena.items():
+        guardar_audio(
+            producto.id,
+            nombre_archivo,
+            audio_bytes,
+        )
+
+    guardar_json(
+        producto.id,
+        "visual.json",
+        visual,
+    )
+
+    for nombre_archivo, imagen_bytes in imagenes_por_escena.items():
+        guardar_imagen(
+            producto.id,
+            nombre_archivo,
+            imagen_bytes,
+        )
+
+    try:
+        video = generar_video(
+            visual=visual,
+            narracion=narracion,
+            carpeta_imagenes=carpeta_imagenes(producto.id),
+            carpeta_audio=carpeta_producto(producto.id),
+            carpeta_video=carpeta_video(producto.id),
+        )
+    except VideoGeneratorError as exc:
+        logger.error("El GeneradorVideo falló: %s", exc)
+        return 1
+
+    mostrar_video(video)
+
+    guardar_json(
+        producto.id,
+        "video.json",
+        video,
+    )
+
     guardar_metadata(
         producto.id,
         os.getenv("GEMINI_MODEL"),
-        "3.0",
+        "6.0",
     )
 
     return 0

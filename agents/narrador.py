@@ -1,28 +1,28 @@
 """
 Narrador — cuarto agente del pipeline.
 
-Convierte el Guion ya validado en audio narrado, y devuelve una Narracion
-(metadata) junto con los bytes del audio generado. No lee archivos, no
-escribe en disco, no depende de output/ — recibe modelos Pydantic
-(Producto, Guion) y devuelve datos en memoria. La persistencia queda a
-cargo de quien orquesta el pipeline (main.py), exactamente igual que con
-idea.json/guion.json/storyboard.json.
+A partir del Sprint 4.5, sintetiza un audio INDEPENDIENTE por cada escena
+del Guion (ya no un unico audio.mp3 para todo el video). Esto es lo que
+necesita el futuro generador de video para sincronizar cada plano del
+Storyboard con la duracion REAL de su propia narracion.
 
-A diferencia de DirectorCreativo/Guionista/Storyboard, este agente no habla
-con un LLM: habla con un motor de texto-a-voz (TTS). La arquitectura sigue
-el mismo espíritu (interfaz + factory + implementación intercambiable),
-pero con una interfaz distinta (TTSProvider en vez de LLMProvider) porque
-la responsabilidad es distinta: sintetizar audio, no generar/validar JSON.
+Sigue sin leer archivos, sin escribir en disco y sin depender de output/:
+recibe modelos Pydantic (Producto, Guion) y devuelve datos en memoria — la
+persistencia de cada escena_NN.mp3 y de narracion.json queda a cargo de
+main.py, igual que en el Sprint 4.0.
 
-Filosofía idéntica al resto:
-- El agente nunca conoce el motor TTS concreto, solo TTSProvider. Si no se
-  inyecta uno, lo resuelve vía TTSProviderFactory (que lee TTS_PROVIDER).
-- NUNCA modifica el Guion: concatena el texto de guion_narracion de cada
-  escena EXACTAMENTE como está, en orden — no reescribe, no resume, no
-  cambia escenas ni duración narrativa. El Narrador no tiene autoridad
-  editorial, solo convierte texto ya aprobado a voz.
-- Si algo falla (el motor TTS, o la metadata resultante no valida), se
-  lanza NarradorError — nunca continúa silenciosamente.
+Filosofia identica a los sprints anteriores:
+- El agente nunca conoce el motor TTS concreto, solo TTSProvider, resuelto
+  via TTSProviderFactory si no se inyecta uno.
+- NUNCA modifica el Guion: cada escena se sintetiza con su
+  guion_narracion EXACTO, sin reescribir, resumir ni cambiar orden.
+- Atomicidad estricta: si CUALQUIER escena falla (el motor TTS explota,
+  devuelve audio vacio, o la duracion no se puede medir), se lanza
+  NarradorError de inmediato y la funcion nunca retorna. Como main.py solo
+  persiste despues de recibir el resultado completo, esto garantiza que
+  nunca se graba un resultado parcial (ni narracion.json ni ningun
+  escena_NN.mp3) — no hace falta limpieza manual de archivos a medio
+  escribir, porque nunca llegan a escribirse.
 """
 
 import logging
@@ -31,21 +31,19 @@ from pydantic import ValidationError
 
 from models.producto import Producto
 from models.guion import Guion
-from models.narracion import Narracion
+from models.narracion import Narracion, NarracionEscena
 from providers.tts_provider import TTSProvider
 from providers.tts_provider_factory import TTSProviderFactory
 
 logger = logging.getLogger(__name__)
 
-# Nombre de archivo convencional para el audio generado. Vive acá (no en
-# main.py) porque es el Narrador quien decide cómo se llama su propio
-# artefacto — main.py solo decide EN QUÉ CARPETA persistirlo.
-NOMBRE_ARCHIVO_AUDIO = "audio.mp3"
+# Convencion de nombre de archivo por escena. Vive aca (no en main.py)
+# porque es el Narrador quien decide como se llaman sus propios artefactos
+# — main.py solo decide EN QUE CARPETA persistirlos.
+NOMBRE_ARCHIVO_ESCENA = "escena_{:02d}.mp3"
 
-# Voz por defecto según el idioma del Producto. Es la primera vez que el
-# pipeline usa el campo `idioma` de Producto para algo concreto. Si el
-# idioma no está en este mapa, el provider aplica su propia voz por
-# defecto (ver EdgeTTSProvider).
+# Voz por defecto segun el idioma del Producto. Si el idioma no esta en
+# este mapa, el provider aplica su propia voz por defecto.
 VOCES_POR_IDIOMA = {
     "es-AR": "es-AR-ElenaNeural",
     "es-MX": "es-MX-DaliaNeural",
@@ -54,73 +52,95 @@ VOCES_POR_IDIOMA = {
 
 
 class NarradorError(Exception):
-    """Error propio del agente: separa fallas del motor TTS de fallas de
-    validación de la Narracion resultante."""
-
-
-def _construir_texto_narracion(guion: Guion) -> str:
-    """Concatena el texto hablado de cada escena EN ORDEN, exactamente como
-    está en el Guion. Nunca reescribe, resume ni modifica el texto."""
-    return " ".join(escena.guion_narracion for escena in guion.escenas)
+    """Error propio del agente. Se lanza ante la PRIMERA escena que falle
+    (sintesis, audio vacio, o duracion no medible) y corta de inmediato —
+    nunca se devuelve un resultado parcial."""
 
 
 def generar_narracion(
     producto: Producto,
     guion: Guion,
     provider: TTSProvider | None = None,
-) -> tuple[Narracion, bytes]:
+) -> tuple[Narracion, dict[str, bytes]]:
     """Punto de entrada del agente. Recibe el Producto y el Guion ya
-    validados, devuelve una tupla (Narracion validada, audio_bytes). Lanza
-    NarradorError si algo falla — nunca deja pasar una narración sin
-    validar ni bytes de audio vacíos al resto del pipeline.
+    validados, devuelve (Narracion validada, {nombre_archivo: audio_bytes})
+    con un audio independiente por cada escena del guion.
 
-    Igual que en los agentes anteriores: si no se inyecta un provider, se
-    resuelve vía TTSProviderFactory según TTS_PROVIDER. Este agente no
-    conoce ninguna implementación concreta de TTSProvider."""
+    Si no se inyecta un provider, se resuelve vía TTSProviderFactory según
+    TTS_PROVIDER. Este agente no conoce ninguna implementación concreta de
+    TTSProvider."""
 
     provider = provider or TTSProviderFactory.create()
+    voz_default = VOCES_POR_IDIOMA.get(producto.idioma)
 
-    texto = _construir_texto_narracion(guion)
-    voz = VOCES_POR_IDIOMA.get(producto.idioma)
+    logger.info("Narrador: generando narracion por escenas...")
 
-    logger.info("Narrador: generando narracion...")
+    escenas_narracion: list[dict] = []
+    audios: dict[str, bytes] = {}
+    voz_utilizada: str | None = None
 
-    try:
-        audio_bytes, metadata_audio = provider.sintetizar(
-            texto=texto,
-            voz=voz,
-            idioma=producto.idioma,
-        )
-    except Exception as exc:  # cualquier falla del motor TTS se traduce a un error propio
-        logger.error("Fallo la sintesis de voz: %s", exc)
-        raise NarradorError(f"Fallo la sintesis de voz: {exc}") from exc
+    for escena in guion.escenas:
+        nombre_archivo = NOMBRE_ARCHIVO_ESCENA.format(escena.numero)
 
-    if not audio_bytes:
-        raise NarradorError(
-            f"El motor TTS devolvio audio vacio para el producto '{producto.id}'."
+        try:
+            audio_bytes, metadata_audio = provider.sintetizar(
+                texto=escena.guion_narracion,
+                voz=voz_default,
+                idioma=producto.idioma,
+            )
+        except Exception as exc:  # cualquier falla del motor TTS se traduce a un error propio
+            logger.error("Fallo la sintesis de la escena %d: %s", escena.numero, exc)
+            raise NarradorError(
+                f"Fallo la sintesis de voz en la escena {escena.numero} "
+                f"del producto '{producto.id}': {exc}"
+            ) from exc
+
+        if not audio_bytes:
+            raise NarradorError(
+                f"El motor TTS devolvio audio vacio para la escena "
+                f"{escena.numero} del producto '{producto.id}'."
+            )
+
+        duracion = metadata_audio.get("duracion_segundos")
+        if not duracion or duracion <= 0:
+            raise NarradorError(
+                f"No se pudo medir la duracion real del audio de la "
+                f"escena {escena.numero} del producto '{producto.id}'."
+            )
+
+        voz_utilizada = metadata_audio.get("voz", voz_utilizada)
+        audios[nombre_archivo] = audio_bytes
+        escenas_narracion.append(
+            {
+                "numero": escena.numero,
+                "archivo_audio": nombre_archivo,
+                "duracion_real_segundos": duracion,
+                "texto": escena.guion_narracion,
+            }
         )
 
     datos_narracion = {
         "producto_id": producto.id,
-        "archivo_audio": NOMBRE_ARCHIVO_AUDIO,
-        "duracion_total_segundos": metadata_audio["duracion_segundos"],
-        "formato": metadata_audio["formato"],
-        "voz": metadata_audio["voz"],
         "idioma": producto.idioma,
-        "sample_rate": metadata_audio["sample_rate"],
+        "voz": voz_utilizada,
+        "duracion_total_segundos": sum(
+            e["duracion_real_segundos"] for e in escenas_narracion
+        ),
+        "escenas": escenas_narracion,
     }
 
     try:
         narracion = Narracion.model_validate(datos_narracion)
     except ValidationError as exc:
-        logger.error("La metadata del audio no paso la validacion de Narracion: %s", exc)
+        logger.error("La metadata de la narracion no paso la validacion de Narracion: %s", exc)
         raise NarradorError(
             f"Validacion fallida para producto '{producto.id}':\n{exc}"
         ) from exc
 
     logger.info(
-        "Narrador: narracion generada (%.1fs, voz=%s)",
+        "Narrador: narracion generada con %d escenas (%.1fs totales, voz=%s)",
+        len(narracion.escenas),
         narracion.duracion_total_segundos,
         narracion.voz,
     )
-    return narracion, audio_bytes
+    return narracion, audios

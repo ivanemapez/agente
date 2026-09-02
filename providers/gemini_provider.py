@@ -58,6 +58,13 @@ class GeminiProvider(LLMProvider):
                     )
 
                 return respuesta.text
+                #texto = respuesta.text
+
+                #print("\n========== RESPUESTA GEMINI ==========")
+                #print(repr(texto))
+                #print("======================================\n")
+
+                #return texto
 
             except Exception as exc:
                 ultimo_error = exc
